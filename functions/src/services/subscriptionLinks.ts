@@ -83,6 +83,11 @@ export function isEntitlementActive(
  * plus a shared one, or an old lapsed one that Restore re-delivers). News
  * about one subscription must never take away Premium granted by another
  * that's still active.
+ *
+ * Within one subscription, an older renewal never replaces a newer one. Restore
+ * (and the store's own replay at launch) hands the app every past renewal at
+ * once; their checks race, and the last to finish would otherwise win, taking
+ * Premium away with a period that has already ended.
  */
 export function shouldApplyEntitlement(
   existing: EntitlementDoc | undefined,
@@ -91,7 +96,11 @@ export function shouldApplyEntitlement(
 ): boolean {
   if (!existing) return true;
   if (existing.originalTransactionId === verified.originalTransactionId) {
-    return true;
+    const incoming = verified.expiresAt ? Date.parse(verified.expiresAt) : null;
+    const isOlder =
+      incoming != null && existing.expiresAt != null &&
+      incoming < existing.expiresAt;
+    return !isOlder;
   }
   return !isEntitlementActive(existing, now) && verified.valid;
 }

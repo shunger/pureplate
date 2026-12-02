@@ -104,6 +104,25 @@ describe("shouldApplyEntitlement", () => {
     );
   });
 
+  it("ignores an older renewal of the subscription in effect", () => {
+    // Restore re-delivers past renewals together; a stale one finishing last
+    // must not end Premium the current renewal just granted.
+    const stale = verified({
+      valid: false,
+      expiresAt: new Date(NOW - 86_400_000).toISOString(),
+    });
+    assert.equal(shouldApplyEntitlement(entitlement(), stale, NOW), false);
+  });
+
+  it("applies a revocation of the current renewal", () => {
+    const current = entitlement();
+    const revoked = verified({
+      valid: false,
+      expiresAt: new Date(current.expiresAt).toISOString(),
+    });
+    assert.equal(shouldApplyEntitlement(current, revoked, NOW), true);
+  });
+
   it("never lets another subscription take away active Premium", () => {
     const other = verified({originalTransactionId: "sub-B", valid: false});
     assert.equal(shouldApplyEntitlement(entitlement(), other, NOW), false);
