@@ -53,7 +53,9 @@ export const generatePlan = onCall(
         console.log(`generatePlan: calling Bedrock attempt ${attempts}, temp=${temperature}`);
         const raw = await callBedrock(systemPrompt, userPrompt, {
           temperature,
-          maxTokens: 4096,
+          // A 5-day plan from a well-stocked pantry ran past 4,096 tokens and
+          // came back as cut-off JSON. 12,000 leaves room for 7 days.
+          maxTokens: 12000,
           modelId: HAIKU_MODEL_ID,
         });
         console.log("generatePlan: Bedrock returned", raw.length, "chars");
