@@ -17,6 +17,8 @@ class MealPlanMapper {
       endDate: plan.endDate,
       planType: _parsePlanType(plan.planType),
       days: dayRows.map(dayFromDb).toList(),
+      title: plan.title,
+      detailsJson: plan.detailsJson,
     );
   }
 
@@ -42,6 +44,8 @@ class MealPlanMapper {
       startDate: Value(plan.startDate),
       endDate: Value(plan.endDate),
       planType: Value(_planTypeToString(plan.planType)),
+      title: Value(plan.title),
+      detailsJson: Value(plan.detailsJson),
     );
   }
 
@@ -67,6 +71,10 @@ class MealPlanMapper {
         return PlanType.chat;
       case 'inventory':
         return PlanType.inventory;
+      case 'weekend':
+        return PlanType.weekend;
+      case 'event':
+        return PlanType.event;
       default:
         return PlanType.quick;
     }
@@ -80,6 +88,10 @@ class MealPlanMapper {
         return 'inventory';
       case PlanType.quick:
         return 'quick';
+      case PlanType.weekend:
+        return 'weekend';
+      case PlanType.event:
+        return 'event';
     }
   }
 }

@@ -7389,6 +7389,26 @@ class $MealPlansTable extends MealPlans
     requiredDuringInsert: false,
     defaultValue: const Constant('quick'),
   );
+  static const VerificationMeta _titleMeta = const VerificationMeta('title');
+  @override
+  late final GeneratedColumn<String> title = GeneratedColumn<String>(
+    'title',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _detailsJsonMeta = const VerificationMeta(
+    'detailsJson',
+  );
+  @override
+  late final GeneratedColumn<String> detailsJson = GeneratedColumn<String>(
+    'details_json',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -7396,6 +7416,8 @@ class $MealPlansTable extends MealPlans
     startDate,
     endDate,
     planType,
+    title,
+    detailsJson,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -7444,6 +7466,21 @@ class $MealPlansTable extends MealPlans
         planType.isAcceptableOrUnknown(data['plan_type']!, _planTypeMeta),
       );
     }
+    if (data.containsKey('title')) {
+      context.handle(
+        _titleMeta,
+        title.isAcceptableOrUnknown(data['title']!, _titleMeta),
+      );
+    }
+    if (data.containsKey('details_json')) {
+      context.handle(
+        _detailsJsonMeta,
+        detailsJson.isAcceptableOrUnknown(
+          data['details_json']!,
+          _detailsJsonMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -7473,6 +7510,14 @@ class $MealPlansTable extends MealPlans
         DriftSqlType.string,
         data['${effectivePrefix}plan_type'],
       )!,
+      title: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}title'],
+      ),
+      detailsJson: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}details_json'],
+      ),
     );
   }
 
@@ -7488,12 +7533,20 @@ class MealPlan extends DataClass implements Insertable<MealPlan> {
   final DateTime startDate;
   final DateTime endDate;
   final String planType;
+
+  /// An event's name ("Emma's birthday"); null for ordinary plans.
+  final String? title;
+
+  /// An event's guests, options and prep timeline, as JSON.
+  final String? detailsJson;
   const MealPlan({
     required this.id,
     required this.createdAt,
     required this.startDate,
     required this.endDate,
     required this.planType,
+    this.title,
+    this.detailsJson,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -7503,6 +7556,12 @@ class MealPlan extends DataClass implements Insertable<MealPlan> {
     map['start_date'] = Variable<DateTime>(startDate);
     map['end_date'] = Variable<DateTime>(endDate);
     map['plan_type'] = Variable<String>(planType);
+    if (!nullToAbsent || title != null) {
+      map['title'] = Variable<String>(title);
+    }
+    if (!nullToAbsent || detailsJson != null) {
+      map['details_json'] = Variable<String>(detailsJson);
+    }
     return map;
   }
 
@@ -7513,6 +7572,12 @@ class MealPlan extends DataClass implements Insertable<MealPlan> {
       startDate: Value(startDate),
       endDate: Value(endDate),
       planType: Value(planType),
+      title: title == null && nullToAbsent
+          ? const Value.absent()
+          : Value(title),
+      detailsJson: detailsJson == null && nullToAbsent
+          ? const Value.absent()
+          : Value(detailsJson),
     );
   }
 
@@ -7527,6 +7592,8 @@ class MealPlan extends DataClass implements Insertable<MealPlan> {
       startDate: serializer.fromJson<DateTime>(json['startDate']),
       endDate: serializer.fromJson<DateTime>(json['endDate']),
       planType: serializer.fromJson<String>(json['planType']),
+      title: serializer.fromJson<String?>(json['title']),
+      detailsJson: serializer.fromJson<String?>(json['detailsJson']),
     );
   }
   @override
@@ -7538,6 +7605,8 @@ class MealPlan extends DataClass implements Insertable<MealPlan> {
       'startDate': serializer.toJson<DateTime>(startDate),
       'endDate': serializer.toJson<DateTime>(endDate),
       'planType': serializer.toJson<String>(planType),
+      'title': serializer.toJson<String?>(title),
+      'detailsJson': serializer.toJson<String?>(detailsJson),
     };
   }
 
@@ -7547,12 +7616,16 @@ class MealPlan extends DataClass implements Insertable<MealPlan> {
     DateTime? startDate,
     DateTime? endDate,
     String? planType,
+    Value<String?> title = const Value.absent(),
+    Value<String?> detailsJson = const Value.absent(),
   }) => MealPlan(
     id: id ?? this.id,
     createdAt: createdAt ?? this.createdAt,
     startDate: startDate ?? this.startDate,
     endDate: endDate ?? this.endDate,
     planType: planType ?? this.planType,
+    title: title.present ? title.value : this.title,
+    detailsJson: detailsJson.present ? detailsJson.value : this.detailsJson,
   );
   MealPlan copyWithCompanion(MealPlansCompanion data) {
     return MealPlan(
@@ -7561,6 +7634,10 @@ class MealPlan extends DataClass implements Insertable<MealPlan> {
       startDate: data.startDate.present ? data.startDate.value : this.startDate,
       endDate: data.endDate.present ? data.endDate.value : this.endDate,
       planType: data.planType.present ? data.planType.value : this.planType,
+      title: data.title.present ? data.title.value : this.title,
+      detailsJson: data.detailsJson.present
+          ? data.detailsJson.value
+          : this.detailsJson,
     );
   }
 
@@ -7571,13 +7648,23 @@ class MealPlan extends DataClass implements Insertable<MealPlan> {
           ..write('createdAt: $createdAt, ')
           ..write('startDate: $startDate, ')
           ..write('endDate: $endDate, ')
-          ..write('planType: $planType')
+          ..write('planType: $planType, ')
+          ..write('title: $title, ')
+          ..write('detailsJson: $detailsJson')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode => Object.hash(id, createdAt, startDate, endDate, planType);
+  int get hashCode => Object.hash(
+    id,
+    createdAt,
+    startDate,
+    endDate,
+    planType,
+    title,
+    detailsJson,
+  );
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -7586,7 +7673,9 @@ class MealPlan extends DataClass implements Insertable<MealPlan> {
           other.createdAt == this.createdAt &&
           other.startDate == this.startDate &&
           other.endDate == this.endDate &&
-          other.planType == this.planType);
+          other.planType == this.planType &&
+          other.title == this.title &&
+          other.detailsJson == this.detailsJson);
 }
 
 class MealPlansCompanion extends UpdateCompanion<MealPlan> {
@@ -7595,6 +7684,8 @@ class MealPlansCompanion extends UpdateCompanion<MealPlan> {
   final Value<DateTime> startDate;
   final Value<DateTime> endDate;
   final Value<String> planType;
+  final Value<String?> title;
+  final Value<String?> detailsJson;
   final Value<int> rowid;
   const MealPlansCompanion({
     this.id = const Value.absent(),
@@ -7602,6 +7693,8 @@ class MealPlansCompanion extends UpdateCompanion<MealPlan> {
     this.startDate = const Value.absent(),
     this.endDate = const Value.absent(),
     this.planType = const Value.absent(),
+    this.title = const Value.absent(),
+    this.detailsJson = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   MealPlansCompanion.insert({
@@ -7610,6 +7703,8 @@ class MealPlansCompanion extends UpdateCompanion<MealPlan> {
     required DateTime startDate,
     required DateTime endDate,
     this.planType = const Value.absent(),
+    this.title = const Value.absent(),
+    this.detailsJson = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        createdAt = Value(createdAt),
@@ -7621,6 +7716,8 @@ class MealPlansCompanion extends UpdateCompanion<MealPlan> {
     Expression<DateTime>? startDate,
     Expression<DateTime>? endDate,
     Expression<String>? planType,
+    Expression<String>? title,
+    Expression<String>? detailsJson,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -7629,6 +7726,8 @@ class MealPlansCompanion extends UpdateCompanion<MealPlan> {
       if (startDate != null) 'start_date': startDate,
       if (endDate != null) 'end_date': endDate,
       if (planType != null) 'plan_type': planType,
+      if (title != null) 'title': title,
+      if (detailsJson != null) 'details_json': detailsJson,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -7639,6 +7738,8 @@ class MealPlansCompanion extends UpdateCompanion<MealPlan> {
     Value<DateTime>? startDate,
     Value<DateTime>? endDate,
     Value<String>? planType,
+    Value<String?>? title,
+    Value<String?>? detailsJson,
     Value<int>? rowid,
   }) {
     return MealPlansCompanion(
@@ -7647,6 +7748,8 @@ class MealPlansCompanion extends UpdateCompanion<MealPlan> {
       startDate: startDate ?? this.startDate,
       endDate: endDate ?? this.endDate,
       planType: planType ?? this.planType,
+      title: title ?? this.title,
+      detailsJson: detailsJson ?? this.detailsJson,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -7669,6 +7772,12 @@ class MealPlansCompanion extends UpdateCompanion<MealPlan> {
     if (planType.present) {
       map['plan_type'] = Variable<String>(planType.value);
     }
+    if (title.present) {
+      map['title'] = Variable<String>(title.value);
+    }
+    if (detailsJson.present) {
+      map['details_json'] = Variable<String>(detailsJson.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -7683,6 +7792,8 @@ class MealPlansCompanion extends UpdateCompanion<MealPlan> {
           ..write('startDate: $startDate, ')
           ..write('endDate: $endDate, ')
           ..write('planType: $planType, ')
+          ..write('title: $title, ')
+          ..write('detailsJson: $detailsJson, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -18808,6 +18919,8 @@ typedef $$MealPlansTableCreateCompanionBuilder =
       required DateTime startDate,
       required DateTime endDate,
       Value<String> planType,
+      Value<String?> title,
+      Value<String?> detailsJson,
       Value<int> rowid,
     });
 typedef $$MealPlansTableUpdateCompanionBuilder =
@@ -18817,6 +18930,8 @@ typedef $$MealPlansTableUpdateCompanionBuilder =
       Value<DateTime> startDate,
       Value<DateTime> endDate,
       Value<String> planType,
+      Value<String?> title,
+      Value<String?> detailsJson,
       Value<int> rowid,
     });
 
@@ -18874,6 +18989,16 @@ class $$MealPlansTableFilterComposer
 
   ColumnFilters<String> get planType => $composableBuilder(
     column: $table.planType,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get title => $composableBuilder(
+    column: $table.title,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get detailsJson => $composableBuilder(
+    column: $table.detailsJson,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -18936,6 +19061,16 @@ class $$MealPlansTableOrderingComposer
     column: $table.planType,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<String> get title => $composableBuilder(
+    column: $table.title,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get detailsJson => $composableBuilder(
+    column: $table.detailsJson,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$MealPlansTableAnnotationComposer
@@ -18961,6 +19096,14 @@ class $$MealPlansTableAnnotationComposer
 
   GeneratedColumn<String> get planType =>
       $composableBuilder(column: $table.planType, builder: (column) => column);
+
+  GeneratedColumn<String> get title =>
+      $composableBuilder(column: $table.title, builder: (column) => column);
+
+  GeneratedColumn<String> get detailsJson => $composableBuilder(
+    column: $table.detailsJson,
+    builder: (column) => column,
+  );
 
   Expression<T> mealPlanDaysRefs<T extends Object>(
     Expression<T> Function($$MealPlanDaysTableAnnotationComposer a) f,
@@ -19021,6 +19164,8 @@ class $$MealPlansTableTableManager
                 Value<DateTime> startDate = const Value.absent(),
                 Value<DateTime> endDate = const Value.absent(),
                 Value<String> planType = const Value.absent(),
+                Value<String?> title = const Value.absent(),
+                Value<String?> detailsJson = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => MealPlansCompanion(
                 id: id,
@@ -19028,6 +19173,8 @@ class $$MealPlansTableTableManager
                 startDate: startDate,
                 endDate: endDate,
                 planType: planType,
+                title: title,
+                detailsJson: detailsJson,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -19037,6 +19184,8 @@ class $$MealPlansTableTableManager
                 required DateTime startDate,
                 required DateTime endDate,
                 Value<String> planType = const Value.absent(),
+                Value<String?> title = const Value.absent(),
+                Value<String?> detailsJson = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => MealPlansCompanion.insert(
                 id: id,
@@ -19044,6 +19193,8 @@ class $$MealPlansTableTableManager
                 startDate: startDate,
                 endDate: endDate,
                 planType: planType,
+                title: title,
+                detailsJson: detailsJson,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0

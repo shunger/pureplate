@@ -47,34 +47,67 @@ export function extractJson<T>(raw: string): T {
  * Validates that a parsed plan response has the required structure.
  * Applies defaults for missing optional fields.
  */
-export function validatePlanResponse(data: any): any {
+export function validatePlanResponse(data: any, mealTypes?: string[]): any {
   if (!data.plan || !Array.isArray(data.plan.days)) {
     throw new Error("Response missing plan.days array");
   }
 
   for (const day of data.plan.days) {
-    if (!day.meal || !day.meal.name) {
-      throw new Error("Each day must have a meal with a name");
+    if (mealTypes?.length) {
+      if (!Array.isArray(day.meals) || day.meals.length === 0) {
+        throw new Error("Each day must have a meals array");
+      }
+      day.meals.forEach((meal: any, i: number) => {
+        if (!mealTypes.includes(meal?.meal_type)) {
+          meal.meal_type = mealTypes[Math.min(i, mealTypes.length - 1)];
+        }
+        applyRecipeDefaults(meal);
+      });
+      continue;
     }
-    // Apply defaults
-    day.meal.prep_time = day.meal.prep_time ?? 0;
-    day.meal.cook_time = day.meal.cook_time ?? 0;
-    day.meal.servings = day.meal.servings ?? 4;
-    day.meal.ingredients = day.meal.ingredients ?? [];
-    day.meal.instructions = day.meal.instructions ?? [];
-
-    for (const ing of day.meal.ingredients) {
-      ing.quantity = String(ing.quantity ?? "");
-      ing.optional = ing.optional ?? false;
-    }
-
-    for (let i = 0; i < day.meal.instructions.length; i++) {
-      day.meal.instructions[i].step_number =
-        day.meal.instructions[i].step_number ?? i + 1;
-    }
+    applyRecipeDefaults(day.meal);
   }
 
   return data;
+}
+
+/** Validates an event menu and applies defaults. */
+export function validateEventResponse(data: any, courses: string[]): any {
+  const event = data?.event;
+  if (!event || !Array.isArray(event.dishes) || event.dishes.length === 0) {
+    throw new Error("Response missing event.dishes array");
+  }
+  event.title = typeof event.title === "string" ? event.title : "";
+  event.prep_timeline = Array.isArray(event.prep_timeline) ?
+    event.prep_timeline.filter((s: unknown) => typeof s === "string") :
+    [];
+  for (const dish of event.dishes) {
+    applyRecipeDefaults(dish);
+    if (!courses.includes(dish.course)) dish.course = courses.includes("main") ? "main" : courses[0];
+    dish.make_ahead = typeof dish.make_ahead === "string" ? dish.make_ahead : null;
+  }
+  return data;
+}
+
+function applyRecipeDefaults(meal: any): void {
+  if (!meal || !meal.name) {
+    throw new Error("Each day must have a meal with a name");
+  }
+  meal.prep_time = meal.prep_time ?? 0;
+  meal.cook_time = meal.cook_time ?? 0;
+  meal.servings = meal.servings ?? 4;
+  meal.ingredients = meal.ingredients ?? [];
+  meal.instructions = meal.instructions ?? [];
+
+  for (const ing of meal.ingredients) {
+    ing.quantity = String(ing.quantity ?? "");
+    ing.optional = ing.optional ?? false;
+  }
+
+  for (let i = 0; i < meal.instructions.length; i++) {
+    meal.instructions[i].step_number =
+      meal.instructions[i].step_number ?? i + 1;
+  }
 }
 
 /**

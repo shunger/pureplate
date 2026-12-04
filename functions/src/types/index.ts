@@ -32,6 +32,8 @@ export interface PreferenceSummary {
   recent_meals_14d: string[];
   recent_suggestions: string[];
   pantry_only?: boolean;
+  /** What the user typed under "Any requests?" on the plan screens. */
+  user_request?: string;
 }
 
 // ─── generatePlan ───
@@ -41,7 +43,34 @@ export interface GeneratePlanRequest {
   days: number;
   dayLabels: string[];
   mealType: string;
+  /**
+   * Several meals a day (a weekend plan: e.g. brunch and dinner). When set,
+   * each day comes back with a `meals` array instead of a single `meal`.
+   * Older apps never send it and get the original response shape.
+   */
+  mealTypes?: string[];
+  /** "event": one menu for a party or occasion instead of a day-by-day plan. */
+  mode?: "plan" | "event";
+  event?: EventRequest;
   preferenceSummary: PreferenceSummary;
+}
+
+export interface EventCourse {
+  course: string;
+  count: number;
+}
+
+export interface EventRequest {
+  occasion: string;
+  dateLabel: string;
+  theme: string;
+  adults: number;
+  kids: number;
+  courses: EventCourse[];
+  budget: string;
+  makeAhead: boolean;
+  kidFriendly: boolean;
+  notes: string;
 }
 
 export interface Ingredient {

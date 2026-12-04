@@ -26,7 +26,35 @@ void main() {
     await db.close();
 
     final check = sqlite3.open(file.path);
-    expect(check.select('PRAGMA user_version').first.values.first, 5);
+    expect(check.select('PRAGMA user_version').first.values.first, 6);
     check.dispose();
+  });
+
+  test('a v5 database gains the event columns and keeps its plans', () async {
+    final dir = await Directory.systemTemp.createTemp('migration_test');
+    final file = File('${dir.path}/db.sqlite');
+    addTearDown(() => dir.delete(recursive: true));
+
+    var db = AppDatabase.forTesting(NativeDatabase(file));
+    await db.recipeDao.getAllRecipes();
+    await db.close();
+
+    // Make it a v5 database: no event columns, one existing plan.
+    final raw = sqlite3.open(file.path)
+      ..execute('ALTER TABLE meal_plans DROP COLUMN title')
+      ..execute('ALTER TABLE meal_plans DROP COLUMN details_json')
+      ..execute(
+        "INSERT INTO meal_plans (id, created_at, start_date, end_date, plan_type) "
+        "VALUES ('p1', 0, 0, 0, 'quick')",
+      )
+      ..execute('PRAGMA user_version = 5');
+    raw.close();
+
+    db = AppDatabase.forTesting(NativeDatabase(file));
+    final plans = await db.mealPlanDao.getAllPlans();
+    expect(plans.single.id, 'p1');
+    expect(plans.single.title, isNull);
+    await db.mealPlanDao.updatePlanDetails('p1', '{}');
+    await db.close();
   });
 }

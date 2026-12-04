@@ -30,6 +30,7 @@ class Routes {
 
   // Meal plan
   static const planGeneration = '/planner/generate';
+  static const eventPlan = '/planner/event';
   static const chat = '/planner/chat';
   static const inventorySuggestions = '/planner/inventory';
 

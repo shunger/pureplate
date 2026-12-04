@@ -1,6 +1,8 @@
 import {HttpsError} from "firebase-functions/v2/https";
 import {
   ChatRequest,
+  EventCourse,
+  EventRequest,
   FamilyInfo,
   GeneratePlanRequest,
   PantryItem,
@@ -37,7 +39,20 @@ export const LIMITS = {
   voiceScriptIngredients: 60,
   voiceScriptSteps: 40,
   voiceScriptStepChars: 1500,
+  /** Recipes in one plan or event menu: about 1,700 output tokens each. */
+  planMeals: 12,
+  eventGuests: 100,
 } as const;
+
+/** Meal types a plan can ask for, in the order a day runs. */
+export const MEAL_TYPES = [
+  "breakfast", "brunch", "lunch", "dinner", "snack", "dessert",
+] as const;
+
+/** Courses an event menu can ask for, in serving order. */
+export const EVENT_COURSES = [
+  "appetizer", "salad", "main", "side", "dessert", "drink",
+] as const;
 
 const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"] as const;
 
@@ -157,6 +172,7 @@ export function sanitizePreferenceSummary(
     recent_meals_14d: textList(raw.recent_meals_14d),
     recent_suggestions: textList(raw.recent_suggestions),
     pantry_only: raw.pantry_only === true,
+    user_request: optionalText(raw.user_request, LIMITS.userMessageChars),
   };
 }
 
@@ -255,6 +271,22 @@ export function validateChatRequest(data: unknown): ChatRequest {
 export function validatePlanRequest(data: unknown): GeneratePlanRequest {
   const raw = asRecord(data) ?? {};
   const preferenceSummary = sanitizePreferenceSummary(raw.preferenceSummary);
+  rejectLongUserText(asRecord(raw.preferenceSummary)?.user_request);
+
+  if (raw.mode === "event") {
+    if (!preferenceSummary) reject("Missing required fields: preferenceSummary");
+    const event = eventRequest(raw.event);
+    return {
+      feature: text(raw.feature, LIMITS.shortTextChars),
+      days: 1,
+      dayLabels: [event.dateLabel],
+      mealType: "event",
+      mode: "event",
+      event,
+      preferenceSummary,
+    };
+  }
+
   const days = raw.days;
   if (typeof days !== "number" || !days || !preferenceSummary) {
     reject("Missing required fields: days, preferenceSummary");
@@ -263,12 +295,77 @@ export function validatePlanRequest(data: unknown): GeneratePlanRequest {
     reject(`A meal plan can be 1 to ${LIMITS.planDays} days long.`);
   }
 
-  return {
+  const request: GeneratePlanRequest = {
     feature: text(raw.feature, LIMITS.shortTextChars),
     days,
     dayLabels: textList(raw.dayLabels, days, LIMITS.shortTextChars),
     mealType: text(raw.mealType, LIMITS.shortTextChars) || "dinner",
     preferenceSummary,
+  };
+
+  if (raw.mealTypes !== undefined) {
+    const mealTypes = Array.isArray(raw.mealTypes) ?
+      MEAL_TYPES.filter((type) => (raw.mealTypes as unknown[]).includes(type)) :
+      [];
+    if (mealTypes.length === 0) reject("Choose at least one meal.");
+    if (days * mealTypes.length > LIMITS.planMeals) {
+      reject(`A plan can have up to ${LIMITS.planMeals} meals. ` +
+        "Choose fewer days or meals.");
+    }
+    request.mealTypes = mealTypes;
+  }
+  return request;
+}
+
+function rejectLongUserText(value: unknown): void {
+  if (typeof value === "string" && value.length > LIMITS.userMessageChars) {
+    reject(`Your request is too long. Please keep it under ${LIMITS.userMessageChars} characters.`);
+  }
+}
+
+function guestCount(value: unknown): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) return 0;
+  return Math.min(Math.max(Math.floor(value), 0), LIMITS.eventGuests);
+}
+
+function eventRequest(value: unknown): EventRequest {
+  const raw = asRecord(value);
+  if (!raw) reject("Missing required fields: event");
+  rejectLongUserText(raw.notes);
+
+  const courses: EventCourse[] = [];
+  const rawCourses = Array.isArray(raw.courses) ? raw.courses : [];
+  for (const course of EVENT_COURSES) {
+    const entry = rawCourses
+      .map(asRecord)
+      .find((c) => c?.course === course);
+    if (!entry) continue;
+    const count = typeof entry.count === "number" && Number.isFinite(entry.count) ?
+      Math.min(Math.max(Math.floor(entry.count), 1), 4) :
+      1;
+    courses.push({course, count});
+  }
+  const dishes = courses.reduce((sum, c) => sum + c.count, 0);
+  if (dishes === 0) reject("Choose at least one course.");
+  if (dishes > LIMITS.planMeals) {
+    reject(`An event menu can have up to ${LIMITS.planMeals} dishes.`);
+  }
+
+  const adults = guestCount(raw.adults);
+  const kids = guestCount(raw.kids);
+  if (adults + kids === 0) reject("Add at least one guest.");
+
+  return {
+    occasion: text(raw.occasion) || "Special occasion",
+    dateLabel: text(raw.dateLabel, LIMITS.shortTextChars),
+    theme: text(raw.theme),
+    adults,
+    kids,
+    courses,
+    budget: text(raw.budget, LIMITS.shortTextChars) || "moderate",
+    makeAhead: raw.makeAhead === true,
+    kidFriendly: raw.kidFriendly === true,
+    notes: text(raw.notes, LIMITS.userMessageChars),
   };
 }
 

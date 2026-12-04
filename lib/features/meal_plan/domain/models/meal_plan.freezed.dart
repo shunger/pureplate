@@ -299,7 +299,9 @@ as String,
 /// @nodoc
 mixin _$MealPlan {
 
- String get id; DateTime get createdAt; DateTime get startDate; DateTime get endDate; PlanType get planType; List<MealPlanDay> get days;
+ String get id; DateTime get createdAt; DateTime get startDate; DateTime get endDate; PlanType get planType; List<MealPlanDay> get days;/// An event's name ("Emma's birthday"); null for ordinary plans.
+ String? get title;/// An event's details as JSON (see [EventDetails]).
+ String? get detailsJson;
 /// Create a copy of MealPlan
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -312,16 +314,16 @@ $MealPlanCopyWith<MealPlan> get copyWith => _$MealPlanCopyWithImpl<MealPlan>(thi
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is MealPlan&&(identical(other.id, id) || other.id == id)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt)&&(identical(other.startDate, startDate) || other.startDate == startDate)&&(identical(other.endDate, endDate) || other.endDate == endDate)&&(identical(other.planType, planType) || other.planType == planType)&&const DeepCollectionEquality().equals(other.days, days));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is MealPlan&&(identical(other.id, id) || other.id == id)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt)&&(identical(other.startDate, startDate) || other.startDate == startDate)&&(identical(other.endDate, endDate) || other.endDate == endDate)&&(identical(other.planType, planType) || other.planType == planType)&&const DeepCollectionEquality().equals(other.days, days)&&(identical(other.title, title) || other.title == title)&&(identical(other.detailsJson, detailsJson) || other.detailsJson == detailsJson));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,id,createdAt,startDate,endDate,planType,const DeepCollectionEquality().hash(days));
+int get hashCode => Object.hash(runtimeType,id,createdAt,startDate,endDate,planType,const DeepCollectionEquality().hash(days),title,detailsJson);
 
 @override
 String toString() {
-  return 'MealPlan(id: $id, createdAt: $createdAt, startDate: $startDate, endDate: $endDate, planType: $planType, days: $days)';
+  return 'MealPlan(id: $id, createdAt: $createdAt, startDate: $startDate, endDate: $endDate, planType: $planType, days: $days, title: $title, detailsJson: $detailsJson)';
 }
 
 
@@ -332,7 +334,7 @@ abstract mixin class $MealPlanCopyWith<$Res>  {
   factory $MealPlanCopyWith(MealPlan value, $Res Function(MealPlan) _then) = _$MealPlanCopyWithImpl;
 @useResult
 $Res call({
- String id, DateTime createdAt, DateTime startDate, DateTime endDate, PlanType planType, List<MealPlanDay> days
+ String id, DateTime createdAt, DateTime startDate, DateTime endDate, PlanType planType, List<MealPlanDay> days, String? title, String? detailsJson
 });
 
 
@@ -349,7 +351,7 @@ class _$MealPlanCopyWithImpl<$Res>
 
 /// Create a copy of MealPlan
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? createdAt = null,Object? startDate = null,Object? endDate = null,Object? planType = null,Object? days = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? createdAt = null,Object? startDate = null,Object? endDate = null,Object? planType = null,Object? days = null,Object? title = freezed,Object? detailsJson = freezed,}) {
   return _then(_self.copyWith(
 id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
 as String,createdAt: null == createdAt ? _self.createdAt : createdAt // ignore: cast_nullable_to_non_nullable
@@ -357,7 +359,9 @@ as DateTime,startDate: null == startDate ? _self.startDate : startDate // ignore
 as DateTime,endDate: null == endDate ? _self.endDate : endDate // ignore: cast_nullable_to_non_nullable
 as DateTime,planType: null == planType ? _self.planType : planType // ignore: cast_nullable_to_non_nullable
 as PlanType,days: null == days ? _self.days : days // ignore: cast_nullable_to_non_nullable
-as List<MealPlanDay>,
+as List<MealPlanDay>,title: freezed == title ? _self.title : title // ignore: cast_nullable_to_non_nullable
+as String?,detailsJson: freezed == detailsJson ? _self.detailsJson : detailsJson // ignore: cast_nullable_to_non_nullable
+as String?,
   ));
 }
 
@@ -442,10 +446,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String id,  DateTime createdAt,  DateTime startDate,  DateTime endDate,  PlanType planType,  List<MealPlanDay> days)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String id,  DateTime createdAt,  DateTime startDate,  DateTime endDate,  PlanType planType,  List<MealPlanDay> days,  String? title,  String? detailsJson)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _MealPlan() when $default != null:
-return $default(_that.id,_that.createdAt,_that.startDate,_that.endDate,_that.planType,_that.days);case _:
+return $default(_that.id,_that.createdAt,_that.startDate,_that.endDate,_that.planType,_that.days,_that.title,_that.detailsJson);case _:
   return orElse();
 
 }
@@ -463,10 +467,10 @@ return $default(_that.id,_that.createdAt,_that.startDate,_that.endDate,_that.pla
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String id,  DateTime createdAt,  DateTime startDate,  DateTime endDate,  PlanType planType,  List<MealPlanDay> days)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String id,  DateTime createdAt,  DateTime startDate,  DateTime endDate,  PlanType planType,  List<MealPlanDay> days,  String? title,  String? detailsJson)  $default,) {final _that = this;
 switch (_that) {
 case _MealPlan():
-return $default(_that.id,_that.createdAt,_that.startDate,_that.endDate,_that.planType,_that.days);case _:
+return $default(_that.id,_that.createdAt,_that.startDate,_that.endDate,_that.planType,_that.days,_that.title,_that.detailsJson);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -483,10 +487,10 @@ return $default(_that.id,_that.createdAt,_that.startDate,_that.endDate,_that.pla
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String id,  DateTime createdAt,  DateTime startDate,  DateTime endDate,  PlanType planType,  List<MealPlanDay> days)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String id,  DateTime createdAt,  DateTime startDate,  DateTime endDate,  PlanType planType,  List<MealPlanDay> days,  String? title,  String? detailsJson)?  $default,) {final _that = this;
 switch (_that) {
 case _MealPlan() when $default != null:
-return $default(_that.id,_that.createdAt,_that.startDate,_that.endDate,_that.planType,_that.days);case _:
+return $default(_that.id,_that.createdAt,_that.startDate,_that.endDate,_that.planType,_that.days,_that.title,_that.detailsJson);case _:
   return null;
 
 }
@@ -498,7 +502,7 @@ return $default(_that.id,_that.createdAt,_that.startDate,_that.endDate,_that.pla
 @JsonSerializable()
 
 class _MealPlan extends MealPlan {
-  const _MealPlan({required this.id, required this.createdAt, required this.startDate, required this.endDate, this.planType = PlanType.quick, final  List<MealPlanDay> days = const []}): _days = days,super._();
+  const _MealPlan({required this.id, required this.createdAt, required this.startDate, required this.endDate, this.planType = PlanType.quick, final  List<MealPlanDay> days = const [], this.title, this.detailsJson}): _days = days,super._();
   factory _MealPlan.fromJson(Map<String, dynamic> json) => _$MealPlanFromJson(json);
 
 @override final  String id;
@@ -513,6 +517,10 @@ class _MealPlan extends MealPlan {
   return EqualUnmodifiableListView(_days);
 }
 
+/// An event's name ("Emma's birthday"); null for ordinary plans.
+@override final  String? title;
+/// An event's details as JSON (see [EventDetails]).
+@override final  String? detailsJson;
 
 /// Create a copy of MealPlan
 /// with the given fields replaced by the non-null parameter values.
@@ -527,16 +535,16 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is _MealPlan&&(identical(other.id, id) || other.id == id)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt)&&(identical(other.startDate, startDate) || other.startDate == startDate)&&(identical(other.endDate, endDate) || other.endDate == endDate)&&(identical(other.planType, planType) || other.planType == planType)&&const DeepCollectionEquality().equals(other._days, _days));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is _MealPlan&&(identical(other.id, id) || other.id == id)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt)&&(identical(other.startDate, startDate) || other.startDate == startDate)&&(identical(other.endDate, endDate) || other.endDate == endDate)&&(identical(other.planType, planType) || other.planType == planType)&&const DeepCollectionEquality().equals(other._days, _days)&&(identical(other.title, title) || other.title == title)&&(identical(other.detailsJson, detailsJson) || other.detailsJson == detailsJson));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,id,createdAt,startDate,endDate,planType,const DeepCollectionEquality().hash(_days));
+int get hashCode => Object.hash(runtimeType,id,createdAt,startDate,endDate,planType,const DeepCollectionEquality().hash(_days),title,detailsJson);
 
 @override
 String toString() {
-  return 'MealPlan(id: $id, createdAt: $createdAt, startDate: $startDate, endDate: $endDate, planType: $planType, days: $days)';
+  return 'MealPlan(id: $id, createdAt: $createdAt, startDate: $startDate, endDate: $endDate, planType: $planType, days: $days, title: $title, detailsJson: $detailsJson)';
 }
 
 
@@ -547,7 +555,7 @@ abstract mixin class _$MealPlanCopyWith<$Res> implements $MealPlanCopyWith<$Res>
   factory _$MealPlanCopyWith(_MealPlan value, $Res Function(_MealPlan) _then) = __$MealPlanCopyWithImpl;
 @override @useResult
 $Res call({
- String id, DateTime createdAt, DateTime startDate, DateTime endDate, PlanType planType, List<MealPlanDay> days
+ String id, DateTime createdAt, DateTime startDate, DateTime endDate, PlanType planType, List<MealPlanDay> days, String? title, String? detailsJson
 });
 
 
@@ -564,7 +572,7 @@ class __$MealPlanCopyWithImpl<$Res>
 
 /// Create a copy of MealPlan
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? id = null,Object? createdAt = null,Object? startDate = null,Object? endDate = null,Object? planType = null,Object? days = null,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? id = null,Object? createdAt = null,Object? startDate = null,Object? endDate = null,Object? planType = null,Object? days = null,Object? title = freezed,Object? detailsJson = freezed,}) {
   return _then(_MealPlan(
 id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
 as String,createdAt: null == createdAt ? _self.createdAt : createdAt // ignore: cast_nullable_to_non_nullable
@@ -572,7 +580,9 @@ as DateTime,startDate: null == startDate ? _self.startDate : startDate // ignore
 as DateTime,endDate: null == endDate ? _self.endDate : endDate // ignore: cast_nullable_to_non_nullable
 as DateTime,planType: null == planType ? _self.planType : planType // ignore: cast_nullable_to_non_nullable
 as PlanType,days: null == days ? _self._days : days // ignore: cast_nullable_to_non_nullable
-as List<MealPlanDay>,
+as List<MealPlanDay>,title: freezed == title ? _self.title : title // ignore: cast_nullable_to_non_nullable
+as String?,detailsJson: freezed == detailsJson ? _self.detailsJson : detailsJson // ignore: cast_nullable_to_non_nullable
+as String?,
   ));
 }
 

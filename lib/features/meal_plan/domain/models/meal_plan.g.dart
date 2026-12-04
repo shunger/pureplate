@@ -42,6 +42,8 @@ _MealPlan _$MealPlanFromJson(Map<String, dynamic> json) => _MealPlan(
           ?.map((e) => MealPlanDay.fromJson(e as Map<String, dynamic>))
           .toList() ??
       const [],
+  title: json['title'] as String?,
+  detailsJson: json['detailsJson'] as String?,
 );
 
 Map<String, dynamic> _$MealPlanToJson(_MealPlan instance) => <String, dynamic>{
@@ -51,10 +53,14 @@ Map<String, dynamic> _$MealPlanToJson(_MealPlan instance) => <String, dynamic>{
   'endDate': instance.endDate.toIso8601String(),
   'planType': _$PlanTypeEnumMap[instance.planType]!,
   'days': instance.days,
+  'title': instance.title,
+  'detailsJson': instance.detailsJson,
 };
 
 const _$PlanTypeEnumMap = {
   PlanType.quick: 'quick',
   PlanType.chat: 'chat',
   PlanType.inventory: 'inventory',
+  PlanType.weekend: 'weekend',
+  PlanType.event: 'event',
 };

@@ -8,8 +8,14 @@ class MealPlans extends Table {
   DateTimeColumn get startDate => dateTime()();
   DateTimeColumn get endDate => dateTime()();
 
-  // Plan type: 'quick', 'chat', 'inventory'.
+  // Plan type: 'quick', 'chat', 'inventory', 'weekend', 'event'.
   TextColumn get planType => text().withDefault(const Constant('quick'))();
+
+  /// An event's name ("Emma's birthday"); null for ordinary plans.
+  TextColumn get title => text().nullable()();
+
+  /// An event's guests, options and prep timeline, as JSON.
+  TextColumn get detailsJson => text().nullable()();
 
   @override
   Set<Column> get primaryKey => {id};

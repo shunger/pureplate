@@ -20,12 +20,16 @@ void main() {
 
   Future<void> _insertRecipe(String id) async {
     final now = DateTime.now();
-    await db.into(db.recipes).insert(RecipesCompanion(
-          id: Value(id),
-          name: Value('Recipe $id'),
-          createdAt: Value(now),
-          updatedAt: Value(now),
-        ));
+    await db
+        .into(db.recipes)
+        .insert(
+          RecipesCompanion(
+            id: Value(id),
+            name: Value('Recipe $id'),
+            createdAt: Value(now),
+            updatedAt: Value(now),
+          ),
+        );
   }
 
   MealPlansCompanion _makePlan({
@@ -94,11 +98,13 @@ void main() {
         final now = DateTime.now();
         final today = DateTime(now.year, now.month, now.day);
 
-        await dao.insertPlan(_makePlan(
-          id: 'p1',
-          startDate: today,
-          endDate: today.add(const Duration(days: 6)),
-        ));
+        await dao.insertPlan(
+          _makePlan(
+            id: 'p1',
+            startDate: today,
+            endDate: today.add(const Duration(days: 6)),
+          ),
+        );
         await dao.insertPlanDays([
           _makeDay(id: 'd1', planId: 'p1', recipeId: 'r1', date: today),
         ]);
@@ -110,23 +116,66 @@ void main() {
 
       test('returns null when no meal for today', () async {
         await _insertRecipe('r1');
-        final yesterday =
-            DateTime.now().subtract(const Duration(days: 2));
+        final yesterday = DateTime.now().subtract(const Duration(days: 2));
 
-        await dao.insertPlan(_makePlan(
-          id: 'p1',
-          startDate: yesterday,
-        ));
+        await dao.insertPlan(_makePlan(id: 'p1', startDate: yesterday));
         await dao.insertPlanDays([
-          _makeDay(
-              id: 'd1',
-              planId: 'p1',
-              recipeId: 'r1',
-              date: yesterday),
+          _makeDay(id: 'd1', planId: 'p1', recipeId: 'r1', date: yesterday),
         ]);
 
         final meal = await dao.getTodaysMeal();
         expect(meal, isNull);
+      });
+    });
+
+    group('watchMealsFrom', () {
+      test('lists meals from the given day on, by date then order', () async {
+        await _insertRecipe('r1');
+        await _insertRecipe('r2');
+        await _insertRecipe('r3');
+        await dao.insertPlan(_makePlan(id: 'p1'));
+        await dao.insertPlanDays([
+          _makeDay(
+            id: 'past',
+            planId: 'p1',
+            recipeId: 'r1',
+            date: DateTime(2024, 1, 7),
+          ),
+          _makeDay(
+            id: 'later',
+            planId: 'p1',
+            recipeId: 'r2',
+            date: DateTime(2024, 1, 10),
+          ),
+          _makeDay(
+            id: 'first',
+            planId: 'p1',
+            recipeId: 'r3',
+            date: DateTime(2024, 1, 8),
+          ),
+        ]);
+
+        final meals = await dao.watchMealsFrom(DateTime(2024, 1, 8)).first;
+        expect(meals.map((m) => m.id), ['first', 'later']);
+      });
+
+      test('emits again when a plan is moved', () async {
+        await _insertRecipe('r1');
+        await dao.insertPlan(_makePlan(id: 'p1'));
+        await dao.insertPlanDays([
+          _makeDay(
+            id: 'd1',
+            planId: 'p1',
+            recipeId: 'r1',
+            date: DateTime(2024, 1, 7),
+          ),
+        ]);
+
+        final stream = dao.watchMealsFrom(DateTime(2024, 1, 8));
+        expect(await stream.first, isEmpty);
+        await dao.shiftPlanStartDate('p1', DateTime(2024, 1, 9));
+        final moved = await stream.first;
+        expect(moved.map((m) => m.id), ['d1']);
       });
     });
 
@@ -136,10 +185,9 @@ void main() {
         await _insertRecipe('r2');
         final now = DateTime.now();
 
-        await dao.insertPlan(_makePlan(
-          id: 'p1',
-          startDate: now.subtract(const Duration(days: 5)),
-        ));
+        await dao.insertPlan(
+          _makePlan(id: 'p1', startDate: now.subtract(const Duration(days: 5))),
+        );
         await dao.insertPlanDays([
           _makeDay(
             id: 'd1',
@@ -168,8 +216,7 @@ void main() {
         await _insertRecipe('r1');
         await dao.insertPlan(_makePlan(id: 'p1'));
         await dao.insertPlanDays([
-          _makeDay(
-              id: 'd1', planId: 'p1', recipeId: 'r1', isCooked: false),
+          _makeDay(id: 'd1', planId: 'p1', recipeId: 'r1', isCooked: false),
         ]);
 
         await dao.markCooked('d1', true);
@@ -205,10 +252,8 @@ void main() {
 
         await dao.insertPlan(_makePlan(id: 'p1'));
         await dao.insertPlanDays([
-          _makeDay(
-              id: 'd1', planId: 'p1', recipeId: 'r1', date: date1),
-          _makeDay(
-              id: 'd2', planId: 'p1', recipeId: 'r2', date: date2),
+          _makeDay(id: 'd1', planId: 'p1', recipeId: 'r1', date: date1),
+          _makeDay(id: 'd2', planId: 'p1', recipeId: 'r2', date: date2),
         ]);
 
         await dao.swapDayDates('d1', 'd2');

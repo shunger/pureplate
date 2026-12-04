@@ -10,6 +10,7 @@ import '../../../pantry/data/services/pantry_consumption_service.dart';
 import '../../../shopping_list/data/datasources/shopping_list_sync_orchestrator.dart';
 import '../../../recipes/data/datasources/recipe_mapper.dart';
 import '../../domain/models/meal_plan.dart';
+import '../../domain/models/meal_types.dart';
 import '../providers/meal_plan_providers.dart';
 import '../providers/plan_generation_providers.dart';
 import '../widgets/meal_plan_widgets.dart';
@@ -25,17 +26,24 @@ class PlannerScreen extends ConsumerStatefulWidget {
 class _PlannerScreenState extends ConsumerState<PlannerScreen> {
   /// Day IDs the user has approved (checked = keep this meal).
   final _approvedDayIds = <String>{};
-  bool _isRegenerating = false;
+
+  /// The plan whose unchecked meals are being regenerated, if any.
+  String? _regeneratingPlanId;
 
   @override
   Widget build(BuildContext context) {
-    final planAsync = ref.watch(latestMealPlanProvider);
+    final plansAsync = ref.watch(plannerPlansProvider);
 
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(
         title: const Text('Meal Planner'),
         actions: [
+          IconButton(
+            icon: const Icon(Icons.celebration_outlined),
+            tooltip: 'Plan an event',
+            onPressed: () => context.push(Routes.eventPlan),
+          ),
           IconButton(
             icon: const Icon(Icons.auto_awesome),
             tooltip: 'Generate new plan',
@@ -46,18 +54,16 @@ class _PlannerScreenState extends ConsumerState<PlannerScreen> {
           ),
         ],
       ),
-      body: planAsync.when(
+      body: plansAsync.when(
         loading: () => const Center(
           child: CircularProgressIndicator(color: AppColors.coral),
         ),
-        error: (e, _) => Center(
-          child: Text('Error loading plan: $e'),
-        ),
-        data: (plan) {
-          if (plan == null) {
+        error: (e, _) => Center(child: Text('Error loading plan: $e')),
+        data: (plans) {
+          if (plans.isEmpty) {
             return _buildEmptyState(context);
           }
-          return _buildPlanView(plan);
+          return _buildPlansView(plans);
         },
       ),
     );
@@ -86,9 +92,9 @@ class _PlannerScreenState extends ConsumerState<PlannerScreen> {
             Text(
               'No meal plan yet',
               style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                    fontWeight: FontWeight.w700,
-                    color: Theme.of(context).colorScheme.onSurface,
-                  ),
+                fontWeight: FontWeight.w700,
+                color: Theme.of(context).colorScheme.onSurface,
+              ),
             ),
             const SizedBox(height: 8),
             Text(
@@ -106,11 +112,21 @@ class _PlannerScreenState extends ConsumerState<PlannerScreen> {
               icon: const Icon(Icons.auto_awesome, size: 20),
               label: const Text('Generate Plan'),
               style: FilledButton.styleFrom(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 28, vertical: 14),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 28,
+                  vertical: 14,
+                ),
                 textStyle: const TextStyle(
-                    fontSize: 16, fontWeight: FontWeight.w600),
+                  fontSize: 16,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
+            ),
+            const SizedBox(height: 8),
+            TextButton.icon(
+              onPressed: () => context.push(Routes.eventPlan),
+              icon: const Icon(Icons.celebration_outlined, size: 18),
+              label: const Text('Plan a party or special occasion'),
             ),
           ],
         ),
@@ -134,8 +150,7 @@ class _PlannerScreenState extends ConsumerState<PlannerScreen> {
   }
 
   Future<void> _retryUnapproved(MealPlan plan) async {
-    final sortedDays = List.of(plan.days)
-      ..sort((a, b) => a.date.compareTo(b.date));
+    final sortedDays = _sorted(plan);
 
     final daysToReplace = sortedDays
         .where((d) => !_approvedDayIds.contains(d.id))
@@ -157,26 +172,27 @@ class _PlannerScreenState extends ConsumerState<PlannerScreen> {
         .map((d) => d.recipeName)
         .toList();
 
-    setState(() => _isRegenerating = true);
+    setState(() => _regeneratingPlanId = plan.id);
 
     // Get the raw DB rows for the days to replace.
     final dao = ref.read(mealPlanDaoProvider);
     final allDbDays = await dao.getDaysForPlan(plan.id);
-    final dbDaysToReplace = allDbDays
-        .where((d) => daysToReplace.any((dom) => dom.id == d.id))
-        .toList()
-      ..sort((a, b) => a.date.compareTo(b.date));
+    final dbDaysToReplace =
+        allDbDays
+            .where((d) => daysToReplace.any((dom) => dom.id == d.id))
+            .toList()
+          ..sort((a, b) => a.date.compareTo(b.date));
 
     final success = await ref
         .read(planGenerationStateProvider.notifier)
         .regeneratePartial(
-          planId: plan.id,
+          plan: plan,
           daysToReplace: dbDaysToReplace,
           keptMealNames: keptNames,
         );
 
     if (!mounted) return;
-    setState(() => _isRegenerating = false);
+    setState(() => _regeneratingPlanId = null);
 
     if (success) {
       // Clear approvals for the regenerated days so user can review again.
@@ -201,7 +217,10 @@ class _PlannerScreenState extends ConsumerState<PlannerScreen> {
   }
 
   Future<void> _onReorderItem(
-      List<MealPlanDay> sortedDays, int oldIndex, int newIndex) async {
+    List<MealPlanDay> sortedDays,
+    int oldIndex,
+    int newIndex,
+  ) async {
     if (oldIndex == newIndex) return;
 
     final dao = ref.read(mealPlanDaoProvider);
@@ -223,140 +242,183 @@ class _PlannerScreenState extends ConsumerState<PlannerScreen> {
     return parts.join(', ');
   }
 
-  Widget _buildPlanView(MealPlan plan) {
-    final sortedDays = List.of(plan.days)
-      ..sort((a, b) => a.date.compareTo(b.date));
+  /// Every current and upcoming plan, earliest first, in one scrolling list.
+  Widget _buildPlansView(List<MealPlan> plans) {
+    return Scrollbar(
+      child: CustomScrollView(
+        slivers: [
+          for (var i = 0; i < plans.length; i++)
+            ..._planSlivers(plans[i], showHint: i == 0),
+          const SliverToBoxAdapter(child: SizedBox(height: 100)),
+        ],
+      ),
+    );
+  }
 
-    final unapprovedCount =
-        sortedDays.where((d) => !_approvedDayIds.contains(d.id)).length;
+  /// A plan's meals by date, then breakfast before lunch before dinner (or an
+  /// event's courses in serving order).
+  static List<MealPlanDay> _sorted(MealPlan plan) => List.of(plan.days)
+    ..sort((a, b) {
+      final byDate = a.date.compareTo(b.date);
+      if (byDate != 0) return byDate;
+      final byType = MealTypes.order(
+        a.mealType,
+      ).compareTo(MealTypes.order(b.mealType));
+      return byType != 0 ? byType : a.sortOrder.compareTo(b.sortOrder);
+    });
 
-    return CustomScrollView(
-      slivers: [
-        SliverToBoxAdapter(
-          child: PlanSummaryHeader(
-            plan: plan,
-            onDateTap: () => _changeStartDate(plan),
-            onRetry: _isRegenerating ? null : () => _retryUnapproved(plan),
-            retryLabel: _isRegenerating
-                ? 'Regenerating...'
-                : unapprovedCount == sortedDays.length
-                    ? 'Try again'
-                    : 'Refresh $unapprovedCount meal${unapprovedCount == 1 ? '' : 's'}',
+  List<Widget> _planSlivers(MealPlan plan, {required bool showHint}) {
+    final regenerating = _regeneratingPlanId == plan.id;
+    final busy = _regeneratingPlanId != null;
+    final sortedDays = _sorted(plan);
+    final event = plan.event;
+    // Label each meal when a day can hold more than one.
+    final showMealType =
+        event != null ||
+        plan.planType == PlanType.weekend ||
+        sortedDays.map((d) => d.mealType).toSet().length > 1;
+    // An event's dishes are all on one day: nothing to move.
+    final canMove = event == null && sortedDays.length > 1;
+
+    final unapprovedCount = sortedDays
+        .where((d) => !_approvedDayIds.contains(d.id))
+        .length;
+
+    return [
+      SliverToBoxAdapter(
+        child: PlanSummaryHeader(
+          plan: plan,
+          onDateTap: () => _changeStartDate(plan),
+          onRetry: busy ? null : () => _retryUnapproved(plan),
+          retryLabel: regenerating
+              ? 'Regenerating...'
+              : unapprovedCount == sortedDays.length
+              ? 'Try again'
+              : 'Refresh $unapprovedCount meal${unapprovedCount == 1 ? '' : 's'}',
+        ),
+      ),
+      if (regenerating)
+        const SliverToBoxAdapter(
+          child: Padding(
+            padding: EdgeInsets.symmetric(vertical: 8),
+            child: Center(
+              child: LinearProgressIndicator(color: AppColors.coral),
+            ),
           ),
         ),
-        if (_isRegenerating)
-          const SliverToBoxAdapter(
-            child: Padding(
-              padding: EdgeInsets.symmetric(vertical: 8),
-              child: Center(
-                child: LinearProgressIndicator(color: AppColors.coral),
+      if (showHint && canMove)
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
+            child: Text(
+              'Press and hold a meal to move it to another day',
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
               ),
             ),
           ),
-        SliverReorderableList(
-          itemCount: sortedDays.length,
-          onReorderItem: (oldIndex, newIndex) =>
-              _onReorderItem(sortedDays, oldIndex, newIndex),
-          itemBuilder: (context, index) {
-            final day = sortedDays[index];
-            final isApproved = _approvedDayIds.contains(day.id);
-            return ReorderableDragStartListener(
-              key: ValueKey(day.id),
-              index: index,
-              child: Dismissible(
-                key: ValueKey('dismiss_${day.id}'),
-                direction: day.isCooked
-                    ? DismissDirection.none
-                    : DismissDirection.startToEnd,
-                confirmDismiss: (_) async {
-                  final messenger = ScaffoldMessenger.of(context);
-                  await ref
-                      .read(mealPlanDaoProvider)
-                      .markCooked(day.id, true);
+        ),
+      SliverReorderableList(
+        itemCount: sortedDays.length,
+        onReorderItem: (oldIndex, newIndex) =>
+            _onReorderItem(sortedDays, oldIndex, newIndex),
+        itemBuilder: (context, index) {
+          final day = sortedDays[index];
+          final isApproved = _approvedDayIds.contains(day.id);
+          // Long press to move a meal, so an ordinary swipe scrolls the
+          // list (an immediate drag listener swallowed every scroll).
+          return ReorderableDelayedDragStartListener(
+            key: ValueKey(day.id),
+            index: index,
+            enabled: canMove,
+            child: Dismissible(
+              key: ValueKey('dismiss_${day.id}'),
+              direction: day.isCooked
+                  ? DismissDirection.none
+                  : DismissDirection.startToEnd,
+              confirmDismiss: (_) async {
+                final messenger = ScaffoldMessenger.of(context);
+                await ref.read(mealPlanDaoProvider).markCooked(day.id, true);
 
-                  // Deduct pantry items.
-                  ConsumptionResult? result;
-                  final dbRecipe = await ref
-                      .read(recipeDaoProvider)
-                      .getRecipeById(day.recipeId);
-                  if (dbRecipe != null) {
-                    final recipe = RecipeMapper.fromDb(dbRecipe);
-                    result = await ref
-                        .read(pantryConsumptionServiceProvider)
-                        .deductIngredientsForRecipe(
-                          recipe: recipe,
-                          pantryDao: ref.read(pantryDaoProvider),
-                          shoppingListDao:
-                              ref.read(shoppingListDaoProvider),
-                          pantrySync:
-                              ref.read(pantrySyncOrchestratorProvider),
-                          listSync: ref
-                              .read(shoppingListSyncOrchestratorProvider),
-                        );
-                  }
-
-                  final msg = _buildCookedMessage(
-                    day.recipeName,
-                    result,
-                  );
-                  messenger.showSnackBar(
-                    SnackBar(
-                      content: Text(msg),
-                      behavior: SnackBarBehavior.floating,
-                    ),
-                  );
-                  return false; // Snap back; stream update renders cooked state
-                },
-                background: Container(
-                  margin:
-                      const EdgeInsets.symmetric(horizontal: 20, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: AppColors.sage,
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                  alignment: Alignment.centerLeft,
-                  padding: const EdgeInsets.only(left: 24),
-                  child: const Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(Icons.check_circle, color: Colors.white, size: 24),
-                      SizedBox(width: 8),
-                      Text(
-                        'Mark Cooked',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.w600,
-                          fontSize: 14,
+                // Deduct pantry items.
+                ConsumptionResult? result;
+                final dbRecipe = await ref
+                    .read(recipeDaoProvider)
+                    .getRecipeById(day.recipeId);
+                if (dbRecipe != null) {
+                  final recipe = RecipeMapper.fromDb(dbRecipe);
+                  result = await ref
+                      .read(pantryConsumptionServiceProvider)
+                      .deductIngredientsForRecipe(
+                        recipe: recipe,
+                        pantryDao: ref.read(pantryDaoProvider),
+                        shoppingListDao: ref.read(shoppingListDaoProvider),
+                        pantrySync: ref.read(pantrySyncOrchestratorProvider),
+                        listSync: ref.read(
+                          shoppingListSyncOrchestratorProvider,
                         ),
-                      ),
-                    ],
+                      );
+                }
+
+                final msg = _buildCookedMessage(day.recipeName, result);
+                messenger.showSnackBar(
+                  SnackBar(
+                    content: Text(msg),
+                    behavior: SnackBarBehavior.floating,
                   ),
+                );
+                return false; // Snap back; stream update renders cooked state
+              },
+              background: Container(
+                margin: const EdgeInsets.symmetric(horizontal: 20, vertical: 4),
+                decoration: BoxDecoration(
+                  color: AppColors.sage,
+                  borderRadius: BorderRadius.circular(16),
                 ),
-                child: MealPlanDayCard(
-                  day: day,
-                  isApproved: isApproved,
-                  isCooked: day.isCooked,
-                  onTap: () => context.push('/recipes/${day.recipeId}'),
-                  onApprovalToggle: day.isCooked
-                      ? null
-                      : (approved) {
-                          setState(() {
-                            if (approved) {
-                              _approvedDayIds.add(day.id);
-                            } else {
-                              _approvedDayIds.remove(day.id);
-                            }
-                          });
-                        },
+                alignment: Alignment.centerLeft,
+                padding: const EdgeInsets.only(left: 24),
+                child: const Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.check_circle, color: Colors.white, size: 24),
+                    SizedBox(width: 8),
+                    Text(
+                      'Mark Cooked',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w600,
+                        fontSize: 14,
+                      ),
+                    ),
+                  ],
                 ),
               ),
-            );
-          },
-        ),
-        const SliverToBoxAdapter(
-          child: SizedBox(height: 100),
-        ),
-      ],
-    );
+              child: MealPlanDayCard(
+                day: day,
+                mealTypeLabel: showMealType
+                    ? MealTypes.label(day.mealType)
+                    : null,
+                note: event?.makeAheadNotes[day.recipeId],
+                showDate: event == null,
+                isApproved: isApproved,
+                isCooked: day.isCooked,
+                onTap: () => context.push('/recipes/${day.recipeId}'),
+                onApprovalToggle: day.isCooked
+                    ? null
+                    : (approved) {
+                        setState(() {
+                          if (approved) {
+                            _approvedDayIds.add(day.id);
+                          } else {
+                            _approvedDayIds.remove(day.id);
+                          }
+                        });
+                      },
+              ),
+            ),
+          );
+        },
+      ),
+    ];
   }
 }

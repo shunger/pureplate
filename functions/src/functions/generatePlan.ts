@@ -4,7 +4,12 @@ import {callBedrock, bedrockSecrets, HAIKU_MODEL_ID} from "../services/bedrockSe
 import {checkKillSwitch} from "../middleware/killSwitch";
 import {checkRateLimit} from "../middleware/rateLimiter";
 import {buildPlanSystemPrompt, buildPlanUserPrompt} from "../prompts/planPrompt";
-import {extractJson, validatePlanResponse} from "../utils/responseParser";
+import {buildEventSystemPrompt, buildEventUserPrompt} from "../prompts/eventPrompt";
+import {
+  extractJson,
+  validateEventResponse,
+  validatePlanResponse,
+} from "../utils/responseParser";
 import {diffShoppingList} from "../utils/shoppingListDiffer";
 import {validatePlanRequest} from "../utils/requestLimits";
 import {Ingredient} from "../types";
@@ -14,7 +19,8 @@ if (getApps().length === 0) initializeApp();
 export const generatePlan = onCall(
   {
     enforceAppCheck: true,
-    timeoutSeconds: 120,
+    // A 12-recipe weekend or event menu takes Haiku about two minutes.
+    timeoutSeconds: 300,
     memory: "512MiB",
     secrets: bedrockSecrets,
   },
@@ -39,8 +45,21 @@ export const generatePlan = onCall(
     console.log("generatePlan: checking rate limit for uid:", uid);
     const quota = await checkRateLimit(uid, "plan");
 
-    const systemPrompt = buildPlanSystemPrompt();
-    const userPrompt = buildPlanUserPrompt(data);
+    const event = data.mode === "event" ? data.event : undefined;
+    const courses = event?.courses.map((c) => c.course) ?? [];
+    const systemPrompt = event ?
+      buildEventSystemPrompt() :
+      buildPlanSystemPrompt(Boolean(data.mealTypes?.length));
+    const userPrompt = event ?
+      buildEventUserPrompt(event, data.preferenceSummary) :
+      buildPlanUserPrompt(data);
+
+    // About 1,700 output tokens a recipe. A 5-day plan from a well-stocked
+    // pantry ran past 4,096 and came back as cut-off JSON; 12,000 is the floor.
+    const recipeCount = event ?
+      event.courses.reduce((sum, c) => sum + c.count, 0) :
+      data.days * (data.mealTypes?.length || 1);
+    const maxTokens = Math.min(Math.max(12000, 1700 * recipeCount + 2000), 32000);
 
     let parsed: any;
     let attempts = 0;
@@ -53,16 +72,19 @@ export const generatePlan = onCall(
         console.log(`generatePlan: calling Bedrock attempt ${attempts}, temp=${temperature}`);
         const raw = await callBedrock(systemPrompt, userPrompt, {
           temperature,
-          // A 5-day plan from a well-stocked pantry ran past 4,096 tokens and
-          // came back as cut-off JSON. 12,000 leaves room for 7 days.
-          maxTokens: 12000,
+          maxTokens,
           modelId: HAIKU_MODEL_ID,
         });
         console.log("generatePlan: Bedrock returned", raw.length, "chars");
 
         parsed = extractJson(raw);
-        parsed = validatePlanResponse(parsed);
-        console.log("generatePlan: parsed", parsed.plan.days.length, "days");
+        if (event) {
+          parsed = validateEventResponse(parsed, courses);
+          console.log("generatePlan: parsed", parsed.event.dishes.length, "dishes");
+        } else {
+          parsed = validatePlanResponse(parsed, data.mealTypes);
+          console.log("generatePlan: parsed", parsed.plan.days.length, "days");
+        }
         break;
       } catch (err: any) {
         console.error(`generatePlan: attempt ${attempts} failed:`, err.message || err);
@@ -80,11 +102,12 @@ export const generatePlan = onCall(
     }
 
     // Build shopping list by diffing recipe ingredients vs pantry
+    const recipes: any[] = event ?
+      parsed.event.dishes :
+      parsed.plan.days.flatMap((day: any) => day.meals ?? [day.meal]);
     const allIngredients: Ingredient[] = [];
-    for (const day of parsed.plan.days) {
-      if (day.meal?.ingredients) {
-        allIngredients.push(...day.meal.ingredients);
-      }
+    for (const recipe of recipes) {
+      if (recipe?.ingredients) allIngredients.push(...recipe.ingredients);
     }
 
     const shoppingList = diffShoppingList(
@@ -92,6 +115,9 @@ export const generatePlan = onCall(
       data.preferenceSummary.pantry_items
     );
 
+    if (event) {
+      return {event: parsed.event, shopping_list: shoppingList, quota};
+    }
     return {
       plan: parsed.plan,
       shopping_list: shoppingList,

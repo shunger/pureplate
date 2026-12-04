@@ -14,6 +14,7 @@ import '../../features/pantry/presentation/screens/pantry_screen.dart';
 import '../../features/pantry/presentation/screens/pantry_item_detail_screen.dart';
 import '../../features/pantry/presentation/widgets/add_pantry_item_sheet.dart';
 import '../../features/meal_plan/presentation/screens/planner_screen.dart';
+import '../../features/meal_plan/presentation/screens/event_plan_screen.dart';
 import '../../features/meal_plan/presentation/screens/plan_generation_screen.dart';
 import '../../features/meal_plan/presentation/screens/chat_planning_screen.dart';
 import '../../features/meal_plan/presentation/screens/inventory_suggestions_screen.dart';
@@ -167,6 +168,10 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: Routes.planGeneration,
         builder: (context, state) => const PlanGenerationScreen(),
+      ),
+      GoRoute(
+        path: Routes.eventPlan,
+        builder: (context, state) => const EventPlanScreen(),
       ),
       GoRoute(
         path: Routes.chat,
